@@ -27,7 +27,7 @@
 * [Cluster Version Operator (CVO)](./OKD/CVO/README.md) :arrow_left: (Update OpenShift)
 
 #### Interfaz y Operaciones
-* [Labels i Taints](./OKD/labels_taints/README.md) :three:
+* [Labels / Taints / Tolerations](./OKD/labels_taints_tolerations/README.md) :three:
 * [Identity providers](./OKD/identity_providers/README.md) (Usuarios)
 * [Consola Web (GUI)](./OKD/GUI/README.md)
 * [Personalización de errores del Ingress](./OKD/Custom_Ingress/README.md)

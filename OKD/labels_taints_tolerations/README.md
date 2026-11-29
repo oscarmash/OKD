@@ -9,7 +9,7 @@
   - [Consola web](#consola-web)
 - [Validación final](#validación-final)
 
-# Labels i Taints
+# Labels / Taints / tolerations
 
 ```
 [root@bastion ~]# oc get nodes
