@@ -32,6 +32,9 @@ Puede realizar las siguientes funciones:
 
 El catálogo actual (community-operators): Solo indexa los operadores de la comunidad. En ciertas versiones de OKD, la comunidad de Tekton no mantiene publicado un paquete OLM en community-operators. Vamos que que no existe ningún operador de Tekton dentro del catálogo community-operators de OKD :shit:
 
+
+## Forma 1 de instalarlo
+
 ```
 [root@bastion ~]# oc get catalogsource -n openshift-marketplace
 NAME                  DISPLAY               TYPE   PUBLISHER   AGE
@@ -49,6 +52,59 @@ Desplegaremos Tekton Operator del upstream directamente.
 NAME                                       READY   STATUS    RESTARTS   AGE
 tekton-operator-5889466b74-m4dwt           2/2     Running   0          17s
 tekton-operator-webhook-5f68fd688b-j7zg5   1/1     Running   0          17s
+```
+
+## Forma 2 de instalarlo
+
+```
+[root@bastion 01-installation]# TEKTON_VERSION=v0.82.1
+
+[root@bastion 01-installation]# curl --fail --location --show-error \
+  "https://infra.tekton.dev/tekton-releases/operator/previous/${TEKTON_VERSION}/openshift-release.yaml" \
+  -o "tekton-operator-${TEKTON_VERSION}.yaml"
+
+[root@bastion 01-installation]# oc apply -f tekton-operator-v0.82.1.yaml
+```
+
+```
+[root@bastion ~]# oc get pods -n openshift-operators -o wide
+NAME                                            READY   STATUS    RESTARTS   AGE     IP           NODE                NOMINATED NODE   READINESS GATES
+openshift-pipelines-operator-56c6d7b6b9-xfkdj   2/2     Running   0          3m37s   10.130.4.4   worker03.ilba.cat   <none>           <none>
+tekton-operator-webhook-7787559db-w4gr7         1/1     Running   0          3m37s   10.130.4.3   worker03.ilba.cat   <none>           <none>
+
+[root@bastion 01-installation]#  oc get pods -n openshift-pipelines -o wide
+NAME                                                     READY   STATUS             RESTARTS        AGE   IP            NODE                NOMINATED NODE   READINESS GATES
+tekton-chains-controller-647767db5-hd7lc                 1/1     Running            0               15m   10.128.4.10   worker04.ilba.cat   <none>           <none>
+tekton-events-controller-5594bf6567-7fqtm                1/1     Running            0               16m   10.131.2.9    worker02.ilba.cat   <none>           <none>
+tekton-operator-proxy-webhook-5fd8d5998f-fqqkq           1/1     Running            0               16m   10.130.4.8    worker03.ilba.cat   <none>           <none>
+tekton-pipelines-controller-5dc9fbb58c-qmpn6             1/1     Running            0               16m   10.130.4.5    worker03.ilba.cat   <none>           <none>
+tekton-pipelines-remote-resolvers-6db69c8c58-7hltq       1/1     Running            0               16m   10.130.4.7    worker03.ilba.cat   <none>           <none>
+tekton-pipelines-webhook-679686d975-zvrpj                1/1     Running            0               16m   10.128.4.7    worker04.ilba.cat   <none>           <none>
+tekton-results-api-77b65ff8df-5rxkv                      0/1     Running            7 (3m49s ago)   15m   10.130.4.9    worker03.ilba.cat   <none>           <none>
+tekton-results-postgres-0                                0/1     ImagePullBackOff   0               15m   10.130.4.12   worker03.ilba.cat   <none>           <none>
+tekton-results-retention-policy-agent-7b4d77bc79-lvxfg   0/1     Error              5 (4m10s ago)   15m   10.131.4.14   infra01.ilba.cat    <none>           <none>
+tekton-results-watcher-84bf65db74-5jw24                  1/1     Running            0               15m   10.131.2.14   worker02.ilba.cat   <none>           <none>
+tekton-triggers-controller-64448569f9-tqf85              1/1     Running            0               16m   10.131.2.10   worker02.ilba.cat   <none>           <none>
+tekton-triggers-core-interceptors-59c8f5ffd9-2cx6m       1/1     Running            0               16m   10.131.4.12   infra01.ilba.cat    <none>           <none>
+tekton-triggers-webhook-777cd497f8-xhxjz                 1/1     Running            0               16m   10.128.4.8    worker04.ilba.cat   <none>           <none>
+```
+
+:warning: Problema: quiere descargarse una imagen de redhat
+
+```
+[root@bastion 01-installation]# oc -n openshift-pipelines describe pod tekton-results-postgres-0
+Events:
+  Type     Reason                  Age                 From                     Message
+  ----     ------                  ----                ----                     -------
+  Warning  FailedScheduling        16m (x4 over 16m)   default-scheduler        0/12 nodes are available: pod has unbound immediate PersistentVolumeClaims. not found
+  Normal   Scheduled               16m                 default-scheduler        Successfully assigned openshift-pipelines/tekton-results-postgres-0 to worker03.ilba.cat
+  Normal   SuccessfulAttachVolume  16m                 attachdetach-controller  AttachVolume.Attach succeeded for volume "pvc-12a8c826-e474-49ce-a98a-a1615770aee6"
+  Normal   AddedInterface          16m                 multus                   Add eth0 [10.130.4.12/23] from ovn-kubernetes
+  Normal   Pulling                 13m (x5 over 16m)   kubelet                  spec.containers{postgres}: Pulling image "registry.redhat.io/rhel9/postgresql-15@sha256:90ec347a35ab8a5d530c8d09f5347b13cc71df04f3b994bfa8b1a409b1171d59"
+  Warning  Failed                  13m (x5 over 16m)   kubelet                  spec.containers{postgres}: Failed to pull image "registry.redhat.io/rhel9/postgresql-15@sha256:90ec347a35ab8a5d530c8d09f5347b13cc71df04f3b994bfa8b1a409b1171d59": unable to pull image or OCI artifact: pull image err: initializing source docker://registry.redhat.io/rhel9/postgresql-15@sha256:90ec347a35ab8a5d530c8d09f5347b13cc71df04f3b994bfa8b1a409b1171d59: unable to retrieve auth token: invalid username/password: unauthorized: Please login to the Red Hat Registry using your Customer Portal credentials. Further instructions can be found here: https://access.redhat.com/RegistryAuthentication; artifact err: image reference: get manifest from ref: create image source: unable to retrieve auth token: invalid username/password: unauthorized: Please login to the Red Hat Registry using your Customer Portal credentials. Further instructions can be found here: https://access.redhat.com/RegistryAuthentication
+  Warning  Failed                  13m (x5 over 16m)   kubelet                  spec.containers{postgres}: Error: ErrImagePull
+  Normal   BackOff                 66s (x63 over 16m)  kubelet                  spec.containers{postgres}: Back-off pulling image "registry.redhat.io/rhel9/postgresql-15@sha256:90ec347a35ab8a5d530c8d09f5347b13cc71df04f3b994bfa8b1a409b1171d59"
+  Warning  Failed                  66s (x63 over 16m)  kubelet                  spec.containers{postgres}: Error: ImagePullBackOff
 ```
 
 Realizamos la configuración blobal de Tekton de limpieza de registros (pruner global). Afecta a todo el cluster:
