@@ -35,6 +35,8 @@ El catálogo actual (community-operators): Solo indexa los operadores de la comu
 
 ## Forma 1 de instalarlo
 
+Es mejor usar la _forma 2_
+
 ```
 [root@bastion ~]# oc get catalogsource -n openshift-marketplace
 NAME                  DISPLAY               TYPE   PUBLISHER   AGE
@@ -57,59 +59,29 @@ tekton-operator-webhook-5f68fd688b-j7zg5   1/1     Running   0          17s
 ## Forma 2 de instalarlo
 
 ```
-[root@bastion 01-installation]# TEKTON_VERSION=v0.82.1
+TEKTON_VERSION=v0.82.1
 
-[root@bastion 01-installation]# curl --fail --location --show-error \
-  "https://infra.tekton.dev/tekton-releases/operator/previous/${TEKTON_VERSION}/openshift-release.yaml" \
-  -o "tekton-operator-${TEKTON_VERSION}.yaml"
-
-[root@bastion 01-installation]# oc apply -f tekton-operator-v0.82.1.yaml
+curl --fail --location --show-error \
+  "https://infra.tekton.dev/tekton-releases/operator/previous/${TEKTON_VERSION}/release.yaml" \
+  -o "tekton-operator-${TEKTON_VERSION}-kubernetes.yaml"
 ```
 
 ```
-[root@bastion ~]# oc get pods -n openshift-operators -o wide
-NAME                                            READY   STATUS    RESTARTS   AGE     IP           NODE                NOMINATED NODE   READINESS GATES
-openshift-pipelines-operator-56c6d7b6b9-xfkdj   2/2     Running   0          3m37s   10.130.4.4   worker03.ilba.cat   <none>           <none>
-tekton-operator-webhook-7787559db-w4gr7         1/1     Running   0          3m37s   10.130.4.3   worker03.ilba.cat   <none>           <none>
-
-[root@bastion 01-installation]#  oc get pods -n openshift-pipelines -o wide
-NAME                                                     READY   STATUS             RESTARTS        AGE   IP            NODE                NOMINATED NODE   READINESS GATES
-tekton-chains-controller-647767db5-hd7lc                 1/1     Running            0               15m   10.128.4.10   worker04.ilba.cat   <none>           <none>
-tekton-events-controller-5594bf6567-7fqtm                1/1     Running            0               16m   10.131.2.9    worker02.ilba.cat   <none>           <none>
-tekton-operator-proxy-webhook-5fd8d5998f-fqqkq           1/1     Running            0               16m   10.130.4.8    worker03.ilba.cat   <none>           <none>
-tekton-pipelines-controller-5dc9fbb58c-qmpn6             1/1     Running            0               16m   10.130.4.5    worker03.ilba.cat   <none>           <none>
-tekton-pipelines-remote-resolvers-6db69c8c58-7hltq       1/1     Running            0               16m   10.130.4.7    worker03.ilba.cat   <none>           <none>
-tekton-pipelines-webhook-679686d975-zvrpj                1/1     Running            0               16m   10.128.4.7    worker04.ilba.cat   <none>           <none>
-tekton-results-api-77b65ff8df-5rxkv                      0/1     Running            7 (3m49s ago)   15m   10.130.4.9    worker03.ilba.cat   <none>           <none>
-tekton-results-postgres-0                                0/1     ImagePullBackOff   0               15m   10.130.4.12   worker03.ilba.cat   <none>           <none>
-tekton-results-retention-policy-agent-7b4d77bc79-lvxfg   0/1     Error              5 (4m10s ago)   15m   10.131.4.14   infra01.ilba.cat    <none>           <none>
-tekton-results-watcher-84bf65db74-5jw24                  1/1     Running            0               15m   10.131.2.14   worker02.ilba.cat   <none>           <none>
-tekton-triggers-controller-64448569f9-tqf85              1/1     Running            0               16m   10.131.2.10   worker02.ilba.cat   <none>           <none>
-tekton-triggers-core-interceptors-59c8f5ffd9-2cx6m       1/1     Running            0               16m   10.131.4.12   infra01.ilba.cat    <none>           <none>
-tekton-triggers-webhook-777cd497f8-xhxjz                 1/1     Running            0               16m   10.128.4.8    worker04.ilba.cat   <none>           <none>
+[root@bastion 01-installation]# oc apply -f tekton-operator-v0.82.1-kubernetes.yaml
 ```
 
-:warning: Problema: quiere descargarse una imagen de redhat
+```
+[root@bastion 01-installation]# oc get pods -n tekton-operator -o wide
+NAME                                      READY   STATUS    RESTARTS   AGE   IP            NODE                NOMINATED NODE   READINESS GATES
+tekton-operator-75b7676647-46t44          2/2     Running   0          33s   10.130.4.16   worker03.ilba.cat   <none>           <none>
+tekton-operator-webhook-dcd9f78f6-rvjfx   1/1     Running   0          32s   10.130.4.17   worker03.ilba.cat   <none>           <none>
+```
 
-```
-[root@bastion 01-installation]# oc -n openshift-pipelines describe pod tekton-results-postgres-0
-Events:
-  Type     Reason                  Age                 From                     Message
-  ----     ------                  ----                ----                     -------
-  Warning  FailedScheduling        16m (x4 over 16m)   default-scheduler        0/12 nodes are available: pod has unbound immediate PersistentVolumeClaims. not found
-  Normal   Scheduled               16m                 default-scheduler        Successfully assigned openshift-pipelines/tekton-results-postgres-0 to worker03.ilba.cat
-  Normal   SuccessfulAttachVolume  16m                 attachdetach-controller  AttachVolume.Attach succeeded for volume "pvc-12a8c826-e474-49ce-a98a-a1615770aee6"
-  Normal   AddedInterface          16m                 multus                   Add eth0 [10.130.4.12/23] from ovn-kubernetes
-  Normal   Pulling                 13m (x5 over 16m)   kubelet                  spec.containers{postgres}: Pulling image "registry.redhat.io/rhel9/postgresql-15@sha256:90ec347a35ab8a5d530c8d09f5347b13cc71df04f3b994bfa8b1a409b1171d59"
-  Warning  Failed                  13m (x5 over 16m)   kubelet                  spec.containers{postgres}: Failed to pull image "registry.redhat.io/rhel9/postgresql-15@sha256:90ec347a35ab8a5d530c8d09f5347b13cc71df04f3b994bfa8b1a409b1171d59": unable to pull image or OCI artifact: pull image err: initializing source docker://registry.redhat.io/rhel9/postgresql-15@sha256:90ec347a35ab8a5d530c8d09f5347b13cc71df04f3b994bfa8b1a409b1171d59: unable to retrieve auth token: invalid username/password: unauthorized: Please login to the Red Hat Registry using your Customer Portal credentials. Further instructions can be found here: https://access.redhat.com/RegistryAuthentication; artifact err: image reference: get manifest from ref: create image source: unable to retrieve auth token: invalid username/password: unauthorized: Please login to the Red Hat Registry using your Customer Portal credentials. Further instructions can be found here: https://access.redhat.com/RegistryAuthentication
-  Warning  Failed                  13m (x5 over 16m)   kubelet                  spec.containers{postgres}: Error: ErrImagePull
-  Normal   BackOff                 66s (x63 over 16m)  kubelet                  spec.containers{postgres}: Back-off pulling image "registry.redhat.io/rhel9/postgresql-15@sha256:90ec347a35ab8a5d530c8d09f5347b13cc71df04f3b994bfa8b1a409b1171d59"
-  Warning  Failed                  66s (x63 over 16m)  kubelet                  spec.containers{postgres}: Error: ImagePullBackOff
-```
+## Documentación
 
 Realizamos la configuración blobal de Tekton de limpieza de registros (pruner global). Afecta a todo el cluster:
 
-* *result.disabled.true* Desactiva el componente opcional Tekton Results, el cual se utiliza para almacenar registros y resultados históricos en una base de datos externa.
+* *result.disabled.true* Desactiva el componente opcional Tekton Results, el cual se utiliza para almacenar registros y resultados históricos en una base de datos externa. Con esto, no necesitaremos una BBDD de postgreSQL
 * *pruner* Evita que la base de datos de Kubernetes (etcd) se sature con miles de pods y objetos históricos acumulados tras cada compilación.
   * *resources: [pipelinerun, taskrun]* Especifica qué objetos de Tekton debe limpiar automáticamente.
   * *keep: 3* Mantiene únicamente las últimas 3 ejecuciones por Pipeline/Task en cada namespace, borrando automáticamente todas las anteriores.
@@ -118,80 +90,151 @@ Realizamos la configuración blobal de Tekton de limpieza de registros (pruner g
 
 Si en algún namespace crítico se necesita conservar el historial completo sin que el pruner global lo elimine, se puede excluir etiquetando o anotando ese namespace de la siguiwente manera. O bien se puede colocar esa misma anotación directamente en un PipelineRun específico que se quiera conservar indefinidamente.
 
+# Preparación
+
 ```
-oc annotate namespace <PROYECTO> operator.tekton.dev/prune.skip="true"
+oc new-project ilba-smtp \
+  --description="Centralized Postfix SMTP relay for ILBA infrastructure using Gmail as smarthost" \
+  --display-name="SMTP Relay - Postfix"
 ```
+
+```
+[root@bastion 01-installation]# cat prune.yaml
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: ilba-smtp
+  annotations:
+    operator.tekton.dev/prune.skip: "true"
+
+[root@bastion 01-installation]# oc apply -f prune.yaml
+```
+
+```
+[root@bastion 01-installation]# cat tekton-pipelines-scc.yaml
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: ilba-tekton-pipelines-nonroot-v2
+  namespace: tekton-pipelines
+
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: system:openshift:scc:nonroot-v2
+
+subjects:
+  - kind: ServiceAccount
+    name: tekton-events-controller
+    namespace: tekton-pipelines
+
+  - kind: ServiceAccount
+    name: tekton-operators-proxy-webhook
+    namespace: tekton-pipelines
+
+  - kind: ServiceAccount
+    name: tekton-pipelines-controller
+    namespace: tekton-pipelines
+
+  - kind: ServiceAccount
+    name: tekton-pipelines-resolvers
+    namespace: tekton-pipelines
+
+  - kind: ServiceAccount
+    name: tekton-pipelines-webhook
+    namespace: tekton-pipelines
+
+[root@bastion 01-installation]# oc apply -f tekton-pipelines-scc.yaml
+```
+
+```
+[root@bastion 01-installation]# oc get pods -n tekton-pipelines -o wide
+NAME                                                 READY   STATUS    RESTARTS   AGE   IP            NODE                NOMINATED NODE   READINESS GATES
+tekton-events-controller-599ffb4b99-bq2ms            1/1     Running   0          38s   10.128.4.7    worker04.ilba.cat   <none>           <none>
+tekton-operator-proxy-webhook-7f8c6cb976-z2m5c       1/1     Running   0          61s   10.130.4.19   worker03.ilba.cat   <none>           <none>
+tekton-pipelines-controller-5d46d94c76-srsqt         1/1     Running   0          55s   10.131.2.15   worker02.ilba.cat   <none>           <none>
+tekton-pipelines-remote-resolvers-68d8856678-6bzgw   1/1     Running   0          22s   10.130.4.20   worker03.ilba.cat   <none>           <none>
+tekton-pipelines-webhook-66679f6cc4-bh79f            1/1     Running   0          76s   10.130.4.18   worker03.ilba.cat   <none>           <none>
+```
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 
 Ejemplo de pruner global:
 
 ```
-[root@bastion ~]# vim manifest/tekton_config.yaml
+[root@bastion 01-installation]# cat tekton_config.yaml
 apiVersion: operator.tekton.dev/v1alpha1
 kind: TektonConfig
 metadata:
   name: config
 spec:
-  targetNamespace: openshift-pipelines
+  profile: all
+  targetNamespace: tekton-pipelines
+  config:
+    nodeSelector:
+      node-role.kubernetes.io/infra: ""
   pipeline:
     params: []
   result:
     disabled: true
+  dashboard:
+    readonly: true
   pruner:
+    disabled: false
     resources:
       - pipelinerun
       - taskrun
     keep: 3
     schedule: "0 8 * * *"
+  tektonpruner:
+    disabled: true
+
+[root@bastion 01-installation]# oc apply -f tekton_config.yaml
 ```
 
 ```
-[root@bastion ~]# oc delete tektonconfig config
-[root@bastion ~]# oc apply -f manifest/tekton_config.yaml
+oc adm policy add-scc-to-user nonroot-v2 \
+  -z tekton-pipelines-controller \
+  -z tekton-pipelines-webhook \
+  -z tekton-events-controller \
+  -z tekton-operators-proxy-webhook \
+  -z tekton-pipelines-resolvers \
+  -n tekton-pipelines
 ```
 
 ```
-[root@bastion ~]# oc adm policy add-scc-to-user anyuid -z tekton-pipelines-controller -n openshift-pipelines
-[root@bastion ~]# oc adm policy add-scc-to-user anyuid -z tekton-pipelines-webhook -n openshift-pipelines
-[root@bastion ~]# oc adm policy add-scc-to-group anyuid system:serviceaccounts:openshift-pipelines
-[root@bastion ~]# oc adm policy add-scc-to-group privileged system:serviceaccounts:openshift-pipelines
-[root@bastion ~]# oc adm policy add-scc-to-group privileged system:serviceaccounts:tekton-operator
+[root@bastion 01-installation]# oc rollout restart deployment/tekton-operator -n tekton-operator
 ```
 
 ```
-[root@bastion ~]# oc delete rs --all -n openshift-pipelines
-[root@bastion ~]# oc rollout restart deployment/tekton-operator -n tekton-operator
-```
-
-```
-[root@bastion ~]# oc get pods -n openshift-pipelines
-NAME                                                READY   STATUS    RESTARTS   AGE
-tekton-chains-controller-7fcf49767-8868h            1/1     Running   0          8s
-tekton-events-controller-84ddbdc948-4n28v           1/1     Running   0          68s
-tekton-operator-proxy-webhook-6c7dcbddf5-n7r2k      1/1     Running   0          68s
-tekton-pipelines-controller-7b85df8565-gqlpg        1/1     Running   0          68s
-tekton-pipelines-remote-resolvers-db6db9996-dxv5l   1/1     Running   0          68s
-tekton-pipelines-webhook-7d48c76b87-lk2h4           1/1     Running   0          68s
-tekton-triggers-controller-5b8b78d66-7nk82          1/1     Running   0          29s
-tekton-triggers-core-interceptors-767bfd459-8s467   1/1     Running   0          29s
-tekton-triggers-webhook-8579b6f968-kb5pv            1/1     Running   0          29s
-```
-
-```
-[root@bastion ~]# oc get tektonpipeline
-NAME       VERSION   READY   REASON
-pipeline   v1.3.1    True
-
-[root@bastion ~]# oc get tektontrigger
-NAME      VERSION   READY   REASON
-trigger   v0.33.0   True
-
-[root@bastion ~]# oc get tektonchain
-NAME    VERSION   READY   REASON
-chain   v0.25.1   True
-
-[root@bastion ~]# oc get tektonresult
-NAME     VERSION   READY   REASON
-result   v0.16.0   True
+[root@bastion 01-installation]# oc get pods -n tekton-pipelines -o wide
+NAME                                                 READY   STATUS    RESTARTS   AGE   IP            NODE               NOMINATED NODE   READINESS GATES
+tekton-events-controller-84fdc9495f-bdt8x            1/1     Running   0          63s   10.131.4.16   infra01.ilba.cat   <none>           <none>
+tekton-operator-proxy-webhook-5cb86b9fbd-frc25       1/1     Running   0          63s   10.131.4.19   infra01.ilba.cat   <none>           <none>
+tekton-pipelines-controller-6bd4d76764-fk2zw         1/1     Running   0          63s   10.131.4.15   infra01.ilba.cat   <none>           <none>
+tekton-pipelines-remote-resolvers-5d6c59d884-4wfgg   1/1     Running   0          63s   10.131.4.17   infra01.ilba.cat   <none>           <none>
+tekton-pipelines-webhook-7966445974-bff48            1/1     Running   0          63s   10.131.4.18   infra01.ilba.cat   <none>           <none>
 ```
 
 # Compilación directa con código embebido (Inline Task)
