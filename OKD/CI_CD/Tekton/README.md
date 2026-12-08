@@ -32,31 +32,6 @@ Puede realizar las siguientes funciones:
 
 El catálogo actual (community-operators): Solo indexa los operadores de la comunidad. En ciertas versiones de OKD, la comunidad de Tekton no mantiene publicado un paquete OLM en community-operators. Vamos que que no existe ningún operador de Tekton dentro del catálogo community-operators de OKD :shit:
 
-## Forma 1 de instalarlo
-
-Es mejor usar la _forma 2_
-
-```
-[root@bastion ~]# oc get catalogsource -n openshift-marketplace
-NAME                  DISPLAY               TYPE   PUBLISHER   AGE
-community-operators   Community Operators   grpc   Red Hat     6d20h
-```
-
-Desplegaremos Tekton Operator del upstream directamente.
-
-```
-[root@bastion ~]# oc apply -f https://storage.googleapis.com/tekton-releases/operator/latest/release.yaml
-```
-
-```
-[root@bastion ~]# oc get pods -n tekton-operator
-NAME                                       READY   STATUS    RESTARTS   AGE
-tekton-operator-5889466b74-m4dwt           2/2     Running   0          17s
-tekton-operator-webhook-5f68fd688b-j7zg5   1/1     Running   0          17s
-```
-
-## Forma 2 de instalarlo
-
 ```
 TEKTON_VERSION=v0.82.1
 
@@ -76,7 +51,7 @@ tekton-operator-75b7676647-46t44          2/2     Running   0          33s   10.
 tekton-operator-webhook-dcd9f78f6-rvjfx   1/1     Running   0          32s   10.130.4.17   worker03.ilba.cat   <none>           <none>
 ```
 
-## Después de instalarlo
+## Permisos
 
 ```
 [root@bastion 01-installation]# cat tekton-pipelines-scc.yaml
@@ -113,48 +88,6 @@ subjects:
     namespace: tekton-pipelines
 
 [root@bastion 01-installation]# oc apply -f tekton-pipelines-scc.yaml
-```
-
-Realizamos la configuración blobal de Tekton de limpieza de registros (pruner global). Afecta a todo el cluster:
-
-* *result.disabled.true* Desactiva el componente opcional Tekton Results, el cual se utiliza para almacenar registros y resultados históricos en una base de datos externa. Con esto, no necesitaremos una BBDD de postgreSQL
-* *pruner* Evita que la base de datos de Kubernetes (etcd) se sature con miles de pods y objetos históricos acumulados tras cada compilación.
-  * *resources: [pipelinerun, taskrun]* Especifica qué objetos de Tekton debe limpiar automáticamente.
-  * *keep: 3* Mantiene únicamente las últimas 3 ejecuciones por Pipeline/Task en cada namespace, borrando automáticamente todas las anteriores.
-  * *schedule: "0 8 * * *"* Programa un cronjob interno que ejecuta esta tarea de purga todos los días a las 08:00 AM UTC.
-* *targetNamespace: openshift-pipelines:* este campo no limita las reglas a ese namespace. Únicamente le indica al operador dónde están desplegados los pods del motor y los controladores del plano de control de Tekton.
-
-Si en algún namespace crítico se necesita conservar el historial completo sin que el pruner global lo elimine, se puede excluir etiquetando o anotando ese namespace de la siguiwente manera. O bien se puede colocar esa misma anotación directamente en un PipelineRun específico que se quiera conservar indefinidamente.
-
-```
-[root@bastion 01-installation]# cat tekton_config.yaml
-apiVersion: operator.tekton.dev/v1alpha1
-kind: TektonConfig
-metadata:
-  name: config
-spec:
-  profile: all
-  targetNamespace: tekton-pipelines
-  config:
-    nodeSelector:
-      node-role.kubernetes.io/infra: ""
-  pipeline:
-    params: []
-  result:
-    disabled: true
-  dashboard:
-    readonly: true
-  pruner:
-    disabled: false
-    resources:
-      - pipelinerun
-      - taskrun
-    keep: 3
-    schedule: "0 8 * * *"
-  tektonpruner:
-    disabled: true
-
-[root@bastion 01-installation]# oc apply -f tekton_config.yaml
 ```
 
 ```
@@ -202,6 +135,50 @@ oc adm policy add-scc-to-user nonroot-v2 \
 oc adm policy add-scc-to-user nonroot-v2 \
   -z tekton-dashboard \
   -n "${NAMESPACE}"
+```
+
+## Config custom
+
+Realizamos la configuración blobal de Tekton de limpieza de registros (pruner global). Afecta a todo el cluster:
+
+* *result.disabled.true* Desactiva el componente opcional Tekton Results, el cual se utiliza para almacenar registros y resultados históricos en una base de datos externa. Con esto, no necesitaremos una BBDD de postgreSQL
+* *pruner* Evita que la base de datos de Kubernetes (etcd) se sature con miles de pods y objetos históricos acumulados tras cada compilación.
+  * *resources: [pipelinerun, taskrun]* Especifica qué objetos de Tekton debe limpiar automáticamente.
+  * *keep: 3* Mantiene únicamente las últimas 3 ejecuciones por Pipeline/Task en cada namespace, borrando automáticamente todas las anteriores.
+  * *schedule: "0 8 * * *"* Programa un cronjob interno que ejecuta esta tarea de purga todos los días a las 08:00 AM UTC.
+* *targetNamespace: openshift-pipelines:* este campo no limita las reglas a ese namespace. Únicamente le indica al operador dónde están desplegados los pods del motor y los controladores del plano de control de Tekton.
+
+Si en algún namespace crítico se necesita conservar el historial completo sin que el pruner global lo elimine, se puede excluir etiquetando o anotando ese namespace de la siguiwente manera. O bien se puede colocar esa misma anotación directamente en un PipelineRun específico que se quiera conservar indefinidamente.
+
+```
+[root@bastion 01-installation]# cat tekton_config.yaml
+apiVersion: operator.tekton.dev/v1alpha1
+kind: TektonConfig
+metadata:
+  name: config
+spec:
+  profile: all
+  targetNamespace: tekton-pipelines
+  config:
+    nodeSelector:
+      node-role.kubernetes.io/infra: ""
+  pipeline:
+    params: []
+  result:
+    disabled: true
+  dashboard:
+    readonly: true
+  pruner:
+    disabled: false
+    resources:
+      - pipelinerun
+      - taskrun
+    keep: 3
+    schedule: "0 8 * * *"
+  tektonpruner:
+    disabled: true
+
+[root@bastion 01-installation]# oc apply -f tekton_config.yaml
 ```
 
 ```
@@ -273,9 +250,17 @@ EOF
 [root@bastion 04-ilba-tekton]# oc apply -f tekton-console-link.yaml
 ```
 
-## Comandos custom de Tekton
+## Custom Resources (CR) de Tekton
 
-Existen comandos custom de tekton, para validar que esté todo funcionando como:
+Existen comandos custom de tekton, para validar que esté todo funcionando correctamente.
+Resumen de los comandos principales:
+* _oc get tektonconfig_	Estado global de la instalación de Tekton.
+* _oc get tektonpipeline_	Motor de ejecución de pipelines y tareas.
+* _oc get tektontrigger_	Automatización mediante eventos externos.
+* _oc get tektonchain_	Firma, procedencia y trazabilidad de artefactos.
+* _oc get tektondashboard_	Interfaz gráfica de administración y consulta.
+* _oc get tektonresult_	Almacenamiento del histórico de ejecuciones.
+* _oc get tektoninstallerset_	Estado detallado de los conjuntos de recursos instalados por el operador.
 
 ```
 [root@bastion 01-installation]# oc get tektonconfig
