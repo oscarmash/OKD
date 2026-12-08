@@ -307,44 +307,333 @@ validating-mutating-webhook-sbvpl                            True
 
 # Relay SMTP
 
-```
-oc new-project ilba-smtp \
-  --description="Centralized Postfix SMTP relay for ILBA infrastructure using Gmail as smarthost" \
-  --display-name="SMTP Relay - Postfix"
-```
+## Preparación del entorno
 
 ```
-[root@bastion 01-installation]# cat prune.yaml
+[root@bastion 31-ilba-smtp]# cat 01-NS.yaml
 apiVersion: v1
 kind: Namespace
 metadata:
   name: ilba-smtp
   annotations:
+    openshift.io/display-name: "SMTP Relay - Postfix"
+    openshift.io/description: "Centralized Postfix SMTP relay for ILBA infrastructure using Gmail as smarthost"
     operator.tekton.dev/prune.skip: "true"
 
-[root@bastion 01-installation]# oc apply -f prune.yaml
+[root@bastion 31-ilba-smtp]# oc apply -f 01-NS.yaml
 ```
 
+```
+[root@bastion 31-ilba-smtp]# cat 03-ImageStream.yaml
+apiVersion: image.openshift.io/v1
+kind: ImageStream
+metadata:
+  name: postfix
+  namespace: ilba-smtp
+  labels:
+    app.kubernetes.io/name: postfix
+    app.kubernetes.io/part-of: ilba-smtp
 
+[root@bastion 31-ilba-smtp]# oc apply -f 03-ImageStream.yaml
 
+[root@bastion 31-ilba-smtp]# oc get imagestream -n ilba-smtp
+NAME      IMAGE REPOSITORY                                                     TAGS   UPDATED
+postfix   image-registry.openshift-image-registry.svc:5000/ilba-smtp/postfix
+```
 
+```
+[root@bastion 31-ilba-smtp]# vim 04-ServiceAccount.yaml
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: tekton-builder
+  namespace: ilba-smtp
+  labels:
+    app.kubernetes.io/part-of: ilba-smtp
 
+[root@bastion 31-ilba-smtp]# oc apply -f 04-ServiceAccount.yaml
+```
 
+```
+[root@bastion 31-ilba-smtp]# vim 05-RoleBinding.yaml
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: tekton-builder-image-builder
+  namespace: ilba-smtp
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: system:image-builder
+subjects:
+  - kind: ServiceAccount
+    name: tekton-builder
+    namespace: ilba-smtp
 
+[root@bastion 31-ilba-smtp]# oc apply -f 05-RoleBinding.yaml
+```
 
+## Creación de los trabajos
 
+Una Task define qué operaciones queremos ejecutar, no ejecuta nada hasta que creamos una TaskRun ;-)
 
+```
+[root@bastion 31-ilba-smtp]# cat Containerfile
+FROM docker.io/library/debian:13-slim
 
+LABEL maintainer="ILBA"
+LABEL org.opencontainers.image.title="ILBA SMTP Relay"
+LABEL org.opencontainers.image.description="Postfix SMTP Relay based on Debian 13"
 
+ENV DEBIAN_FRONTEND=noninteractive
 
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends \
+        postfix \
+        libsasl2-modules \
+        ca-certificates \
+        swaks \
+    && apt-get clean \
+    && rm -rf /var/lib/apt/lists/*
 
+COPY entrypoint.sh /usr/local/bin/entrypoint.sh
 
+RUN chmod 0755 /usr/local/bin/entrypoint.sh
 
+RUN postconf -e 'maillog_file = /dev/stdout'
 
+EXPOSE 2525/tcp
 
+STOPSIGNAL SIGTERM
 
+ENTRYPOINT ["/usr/local/bin/entrypoint.sh"]
+```
 
+```
+[root@bastion 31-ilba-smtp]# cat entrypoint.sh
+#!/bin/sh
+set -eu
+echo "Starting ILBA Postfix SMTP Relay"
+postfix check
+exec postfix start-fg
+```
 
+```
+oc create configmap postfix-build-context \
+  --from-file=Containerfile \
+  --from-file=entrypoint.sh \
+  -n ilba-smtp \
+  --dry-run=client -o yaml \
+  > build-context.yaml
+
+[root@bastion 31-ilba-smtp]# oc apply -f build-context.yaml
+```
+
+```
+[root@bastion 31-ilba-smtp]# oc get cm postfix-build-context -n ilba-smtp
+NAME                    DATA   AGE
+postfix-build-context   2      15s
+```
+
+## Construir y publicar nuestra imagen (Buildah)
+
+```
+[root@bastion 31-ilba-smtp]# cat 50-buildah-scc.yaml
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: tekton-builder-privileged
+  namespace: ilba-smtp
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: system:openshift:scc:privileged
+subjects:
+  - kind: ServiceAccount
+    name: tekton-builder
+    namespace: ilba-smtp
+
+[root@bastion 31-ilba-smtp]# oc apply -f 50-buildah-scc.yaml
+```
+
+```
+[root@bastion 31-ilba-smtp]# cat 51-task-buildah.yaml
+apiVersion: tekton.dev/v1
+kind: Task
+metadata:
+  name: buildah-build-push
+  namespace: ilba-smtp
+spec:
+  description: "Build and push container images to the OKD registry"
+  params:
+    - name: IMAGE
+      type: string
+  workspaces:
+    - name: source
+  results:
+    - name: IMAGE_DIGEST
+      description: Digest of the published image
+    - name: IMAGE_URL
+      description: Published image URL
+  volumes:
+    - name: build-tmp
+      emptyDir: {}
+  steps:
+    - name: build-and-push
+      image: quay.io/buildah/stable:latest
+      workingDir: $(workspaces.source.path)
+      securityContext:
+        privileged: true
+        runAsUser: 0
+      volumeMounts:
+        - name: build-tmp
+          mountPath: /var/tmp
+      env:
+        - name: IMAGE
+          value: $(params.IMAGE)
+        - name: REGISTRY
+          value: image-registry.openshift-image-registry.svc:5000
+        - name: STORAGE_DRIVER
+          value: vfs
+        - name: BUILDAH_ISOLATION
+          value: chroot
+      script: |
+        #!/bin/bash
+        set -euo pipefail
+
+        echo "=== Buildah version ==="
+        buildah version
+
+        echo "=== Preparing build context ==="
+
+        BUILD_CONTEXT=$(mktemp -d /var/tmp/postfix-build.XXXXXX)
+        AUTHFILE=$(mktemp /var/tmp/buildah-auth.XXXXXX)
+        trap 'rm -rf "${BUILD_CONTEXT}"; rm -f "${AUTHFILE}"' EXIT
+
+        cp -L Containerfile entrypoint.sh "${BUILD_CONTEXT}/"
+
+        echo "=== Build context contents ==="
+        ls -la "${BUILD_CONTEXT}"
+
+        echo "=== Building image ==="
+
+        buildah bud \
+          --storage-driver=vfs \
+          --isolation=chroot \
+          --format=oci \
+          --file="${BUILD_CONTEXT}/Containerfile" \
+          --tag="${IMAGE}" \
+          "${BUILD_CONTEXT}"
+
+        echo "=== Authenticating against OKD registry ==="
+
+        cat /var/run/secrets/kubernetes.io/serviceaccount/token | \
+          buildah login \
+            --authfile="${AUTHFILE}" \
+            --tls-verify=false \
+            --username=tekton-builder \
+            --password-stdin \
+            "${REGISTRY}"
+
+        echo "=== Pushing image ==="
+
+        buildah push \
+          --storage-driver=vfs \
+          --authfile="${AUTHFILE}" \
+          --tls-verify=false \
+          --digestfile="$(results.IMAGE_DIGEST.path)" \
+          "${IMAGE}" \
+          "docker://${IMAGE}"
+
+        printf '%s' "${IMAGE}" > "$(results.IMAGE_URL.path)"
+
+        echo "=== Image successfully published ==="
+        echo "${IMAGE}"
+
+[root@bastion 31-ilba-smtp]# oc apply -f 51-task-buildah.yaml
+```
+
+```
+[root@bastion 31-ilba-smtp]# vim 52-pipeline.yaml
+apiVersion: tekton.dev/v1
+kind: Pipeline
+metadata:
+  name: build-postfix
+  namespace: ilba-smtp
+spec:
+  params:
+    - name: IMAGE
+      type: string
+  workspaces:
+    - name: source
+  tasks:
+    - name: build-and-push
+      taskRef:
+        name: buildah-build-push
+      params:
+        - name: IMAGE
+          value: $(params.IMAGE)
+      workspaces:
+        - name: source
+          workspace: source
+
+[root@bastion 31-ilba-smtp]# oc apply -f 52-pipeline.yaml
+```
+
+```
+[root@bastion 31-ilba-smtp]# vim 53-pipelinerun.yaml
+apiVersion: tekton.dev/v1
+kind: PipelineRun
+metadata:
+  generateName: build-postfix-
+  namespace: ilba-smtp
+spec:
+  pipelineRef:
+    name: build-postfix
+  taskRunTemplate:
+    serviceAccountName: tekton-builder
+    podTemplate:
+      nodeSelector:
+        node-role.kubernetes.io/worker: ""
+      affinity:
+        nodeAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+            nodeSelectorTerms:
+              - matchExpressions:
+                  - key: node-role.kubernetes.io/infra
+                    operator: DoesNotExist
+                  - key: node-role.kubernetes.io/storage
+                    operator: DoesNotExist
+                  - key: node-role.kubernetes.io/master
+                    operator: DoesNotExist
+  params:
+    - name: IMAGE
+      value: image-registry.openshift-image-registry.svc:5000/ilba-smtp/postfix:1.0.0
+  workspaces:
+    - name: source
+      configMap:
+        name: postfix-build-context
+  timeouts:
+    pipeline: 30m
+
+[root@bastion 31-ilba-smtp]# oc create -f 53-pipelinerun.yaml
+```
+
+## Verificaciones
+
+```
+[root@bastion 31-ilba-smtp]# oc -n ilba-smtp  get pipelinerun
+NAME                  SUCCEEDED   REASON   STARTTIME   COMPLETIONTIME
+build-postfix-wn4dk   False       Failed   52s         15s
+
+[root@bastion 31-ilba-smtp]# oc -n ilba-smtp  get taskrun
+NAME                                 SUCCEEDED   REASON       STARTTIME   COMPLETIONTIME
+build-postfix-wn4dk-build-and-push   False       StepFailed   55s         18s
+
+[root@bastion 31-ilba-smtp]# oc -n ilba-smtp get pods -o wide
+NAME                                     READY   STATUS   RESTARTS   AGE   IP            NODE                NOMINATED NODE   READINESS GATES
+build-postfix-wn4dk-build-and-push-pod   0/1     Error    0          86s   10.130.4.22   worker03.ilba.cat   <none>           <none>
+```
 
 
 
