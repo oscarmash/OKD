@@ -508,7 +508,12 @@ spec:
 
         BUILD_CONTEXT=$(mktemp -d /var/tmp/postfix-build.XXXXXX)
         AUTHFILE=$(mktemp /var/tmp/buildah-auth.XXXXXX)
+
         trap 'rm -rf "${BUILD_CONTEXT}"; rm -f "${AUTHFILE}"' EXIT
+
+        # Initialize registry authentication file
+        printf '{"auths":{}}\n' > "${AUTHFILE}"
+        chmod 0600 "${AUTHFILE}"
 
         cp -L Containerfile entrypoint.sh "${BUILD_CONTEXT}/"
 
@@ -634,8 +639,6 @@ build-postfix-wn4dk-build-and-push   False       StepFailed   55s         18s
 NAME                                     READY   STATUS   RESTARTS   AGE   IP            NODE                NOMINATED NODE   READINESS GATES
 build-postfix-wn4dk-build-and-push-pod   0/1     Error    0          86s   10.130.4.22   worker03.ilba.cat   <none>           <none>
 ```
-
-
 
 
 # Compilación directa con código embebido (Inline Task)
