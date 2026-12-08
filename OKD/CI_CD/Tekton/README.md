@@ -32,7 +32,6 @@ Puede realizar las siguientes funciones:
 
 El catálogo actual (community-operators): Solo indexa los operadores de la comunidad. En ciertas versiones de OKD, la comunidad de Tekton no mantiene publicado un paquete OLM en community-operators. Vamos que que no existe ningún operador de Tekton dentro del catálogo community-operators de OKD :shit:
 
-
 ## Forma 1 de instalarlo
 
 Es mejor usar la _forma 2_
@@ -159,13 +158,50 @@ spec:
 ```
 
 ```
+[root@bastion 01-installation]# cat configure-scc.sh
+#!/bin/bash
+
+set -e
+
+NAMESPACE="tekton-pipelines"
+
+# ==========================================================
+# TEKTON PIPELINES
+# ==========================================================
+
 oc adm policy add-scc-to-user nonroot-v2 \
   -z tekton-pipelines-controller \
   -z tekton-pipelines-webhook \
   -z tekton-events-controller \
   -z tekton-operators-proxy-webhook \
   -z tekton-pipelines-resolvers \
-  -n tekton-pipelines
+  -n "${NAMESPACE}"
+
+# ==========================================================
+# TEKTON TRIGGERS
+# ==========================================================
+
+oc adm policy add-scc-to-user nonroot-v2 \
+  -z tekton-triggers-controller \
+  -z tekton-triggers-webhook \
+  -z tekton-triggers-core-interceptors \
+  -n "${NAMESPACE}"
+
+# ==========================================================
+# TEKTON CHAINS
+# ==========================================================
+
+oc adm policy add-scc-to-user nonroot-v2 \
+  -z tekton-chains-controller \
+  -n "${NAMESPACE}"
+
+# ==========================================================
+# TEKTON DASHBOARD
+# ==========================================================
+
+oc adm policy add-scc-to-user nonroot-v2 \
+  -z tekton-dashboard \
+  -n "${NAMESPACE}"
 ```
 
 ```
@@ -180,6 +216,108 @@ tekton-operator-proxy-webhook-5cb86b9fbd-frc25       1/1     Running   0        
 tekton-pipelines-controller-6bd4d76764-fk2zw         1/1     Running   0          63s   10.131.4.15   infra01.ilba.cat   <none>           <none>
 tekton-pipelines-remote-resolvers-5d6c59d884-4wfgg   1/1     Running   0          63s   10.131.4.17   infra01.ilba.cat   <none>           <none>
 tekton-pipelines-webhook-7966445974-bff48            1/1     Running   0          63s   10.131.4.18   infra01.ilba.cat   <none>           <none>
+```
+
+## Publicar Tekton Dashboard
+
+```
+[root@bastion 01-installation]# vim route.yaml
+apiVersion: route.openshift.io/v1
+kind: Route
+metadata:
+  name: tekton-dashboard
+  namespace: tekton-pipelines
+spec:
+  host: tekton.172.26.0.12.nip.io
+  to:
+    kind: Service
+    name: tekton-dashboard
+    weight: 100
+  port:
+    targetPort: 9097
+  tls:
+    termination: edge
+    insecureEdgeTerminationPolicy: Redirect
+  wildcardPolicy: None
+
+[root@bastion 01-installation]# oc apply -f route.yaml
+```
+
+![tekton-gui-01.png](images/tekton-gui.png)
+
+Pondremos el link en el Dashboard de OKD
+
+```
+curl --fail --location --show-error \
+  https://raw.githubusercontent.com/cncf/artwork/main/projects/tekton/icon/color/tekton-icon-color.svg \
+  -o tekton-icon.svg
+```
+
+```
+cat > tekton-console-link.yaml <<EOF
+apiVersion: console.openshift.io/v1
+kind: ConsoleLink
+metadata:
+  name: tekton-dashboard-link
+spec:
+  applicationMenu:
+    section: CI/CD
+    imageURL: "data:image/svg+xml;base64,$(base64 -w 0 tekton-icon.svg)"
+  href: https://tekton.172.26.0.12.nip.io
+  location: ApplicationMenu
+  text: Tekton Dashboard
+EOF
+```
+
+```
+[root@bastion 04-ilba-tekton]# oc apply -f tekton-console-link.yaml
+```
+
+## Comandos custom de Tekton
+
+Existen comandos custom de tekton, para validar que esté todo funcionando como:
+
+```
+[root@bastion 01-installation]# oc get tektonconfig
+NAME     VERSION   READY   REASON
+config   v0.82.1   True
+
+[root@bastion 01-installation]# oc get tektonpipeline
+NAME       VERSION   READY   REASON
+pipeline   v1.18.0   True
+
+[root@bastion 01-installation]# oc get tektontrigger
+NAME      VERSION   READY   REASON
+trigger   v0.38.0   True
+
+[root@bastion 01-installation]# oc get tektonchain
+NAME    VERSION   READY   REASON
+chain   v0.30.0   True
+
+[root@bastion 01-installation]# oc get tektondashboard
+NAME        VERSION   READY   REASON
+dashboard   v0.74.0   True
+
+[root@bastion 01-installation]# oc get tektoninstallerset
+NAME                                                         READY   REASON
+chain-config-sjdl5                                           True
+chain-custom-chain-network-policies-qw8pd                    True
+chain-m8m79                                                  True
+chain-secret-lcc89                                           True
+dashboard-main-deployment-9k84z                              True
+dashboard-main-static-7nm4g                                  True
+openshiftpipelinesascode-custom-pac-network-policies-j6q5z   True
+openshiftpipelinesascode-main-deployment-5lqjm               True
+openshiftpipelinesascode-main-static-bkxd6                   True
+openshiftpipelinesascode-post-bwfzk                          True
+pipeline-custom-pipeline-network-policies-vnz6r              True
+pipeline-main-deployment-282gx                               True
+pipeline-main-static-4mhxh                                   True
+tektoncd-pruner-jkzp7                                        True
+trigger-custom-triggers-network-policies-2t7w9               True
+trigger-main-deployment-jtslf                                True
+trigger-main-static-p86rh                                    True
+validating-mutating-webhook-sbvpl                            True
 ```
 
 # Relay SMTP
@@ -201,6 +339,30 @@ metadata:
 
 [root@bastion 01-installation]# oc apply -f prune.yaml
 ```
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 
 # Compilación directa con código embebido (Inline Task)
 
