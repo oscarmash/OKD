@@ -77,38 +77,7 @@ tekton-operator-75b7676647-46t44          2/2     Running   0          33s   10.
 tekton-operator-webhook-dcd9f78f6-rvjfx   1/1     Running   0          32s   10.130.4.17   worker03.ilba.cat   <none>           <none>
 ```
 
-## Documentación
-
-Realizamos la configuración blobal de Tekton de limpieza de registros (pruner global). Afecta a todo el cluster:
-
-* *result.disabled.true* Desactiva el componente opcional Tekton Results, el cual se utiliza para almacenar registros y resultados históricos en una base de datos externa. Con esto, no necesitaremos una BBDD de postgreSQL
-* *pruner* Evita que la base de datos de Kubernetes (etcd) se sature con miles de pods y objetos históricos acumulados tras cada compilación.
-  * *resources: [pipelinerun, taskrun]* Especifica qué objetos de Tekton debe limpiar automáticamente.
-  * *keep: 3* Mantiene únicamente las últimas 3 ejecuciones por Pipeline/Task en cada namespace, borrando automáticamente todas las anteriores.
-  * *schedule: "0 8 * * *"* Programa un cronjob interno que ejecuta esta tarea de purga todos los días a las 08:00 AM UTC.
-* *targetNamespace: openshift-pipelines:* este campo no limita las reglas a ese namespace. Únicamente le indica al operador dónde están desplegados los pods del motor y los controladores del plano de control de Tekton.
-
-Si en algún namespace crítico se necesita conservar el historial completo sin que el pruner global lo elimine, se puede excluir etiquetando o anotando ese namespace de la siguiwente manera. O bien se puede colocar esa misma anotación directamente en un PipelineRun específico que se quiera conservar indefinidamente.
-
-# Preparación
-
-```
-oc new-project ilba-smtp \
-  --description="Centralized Postfix SMTP relay for ILBA infrastructure using Gmail as smarthost" \
-  --display-name="SMTP Relay - Postfix"
-```
-
-```
-[root@bastion 01-installation]# cat prune.yaml
-apiVersion: v1
-kind: Namespace
-metadata:
-  name: ilba-smtp
-  annotations:
-    operator.tekton.dev/prune.skip: "true"
-
-[root@bastion 01-installation]# oc apply -f prune.yaml
-```
+## Después de instalarlo
 
 ```
 [root@bastion 01-installation]# cat tekton-pipelines-scc.yaml
@@ -147,40 +116,16 @@ subjects:
 [root@bastion 01-installation]# oc apply -f tekton-pipelines-scc.yaml
 ```
 
-```
-[root@bastion 01-installation]# oc get pods -n tekton-pipelines -o wide
-NAME                                                 READY   STATUS    RESTARTS   AGE   IP            NODE                NOMINATED NODE   READINESS GATES
-tekton-events-controller-599ffb4b99-bq2ms            1/1     Running   0          38s   10.128.4.7    worker04.ilba.cat   <none>           <none>
-tekton-operator-proxy-webhook-7f8c6cb976-z2m5c       1/1     Running   0          61s   10.130.4.19   worker03.ilba.cat   <none>           <none>
-tekton-pipelines-controller-5d46d94c76-srsqt         1/1     Running   0          55s   10.131.2.15   worker02.ilba.cat   <none>           <none>
-tekton-pipelines-remote-resolvers-68d8856678-6bzgw   1/1     Running   0          22s   10.130.4.20   worker03.ilba.cat   <none>           <none>
-tekton-pipelines-webhook-66679f6cc4-bh79f            1/1     Running   0          76s   10.130.4.18   worker03.ilba.cat   <none>           <none>
-```
+Realizamos la configuración blobal de Tekton de limpieza de registros (pruner global). Afecta a todo el cluster:
 
+* *result.disabled.true* Desactiva el componente opcional Tekton Results, el cual se utiliza para almacenar registros y resultados históricos en una base de datos externa. Con esto, no necesitaremos una BBDD de postgreSQL
+* *pruner* Evita que la base de datos de Kubernetes (etcd) se sature con miles de pods y objetos históricos acumulados tras cada compilación.
+  * *resources: [pipelinerun, taskrun]* Especifica qué objetos de Tekton debe limpiar automáticamente.
+  * *keep: 3* Mantiene únicamente las últimas 3 ejecuciones por Pipeline/Task en cada namespace, borrando automáticamente todas las anteriores.
+  * *schedule: "0 8 * * *"* Programa un cronjob interno que ejecuta esta tarea de purga todos los días a las 08:00 AM UTC.
+* *targetNamespace: openshift-pipelines:* este campo no limita las reglas a ese namespace. Únicamente le indica al operador dónde están desplegados los pods del motor y los controladores del plano de control de Tekton.
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-Ejemplo de pruner global:
+Si en algún namespace crítico se necesita conservar el historial completo sin que el pruner global lo elimine, se puede excluir etiquetando o anotando ese namespace de la siguiwente manera. O bien se puede colocar esa misma anotación directamente en un PipelineRun específico que se quiera conservar indefinidamente.
 
 ```
 [root@bastion 01-installation]# cat tekton_config.yaml
@@ -235,6 +180,26 @@ tekton-operator-proxy-webhook-5cb86b9fbd-frc25       1/1     Running   0        
 tekton-pipelines-controller-6bd4d76764-fk2zw         1/1     Running   0          63s   10.131.4.15   infra01.ilba.cat   <none>           <none>
 tekton-pipelines-remote-resolvers-5d6c59d884-4wfgg   1/1     Running   0          63s   10.131.4.17   infra01.ilba.cat   <none>           <none>
 tekton-pipelines-webhook-7966445974-bff48            1/1     Running   0          63s   10.131.4.18   infra01.ilba.cat   <none>           <none>
+```
+
+# Relay SMTP
+
+```
+oc new-project ilba-smtp \
+  --description="Centralized Postfix SMTP relay for ILBA infrastructure using Gmail as smarthost" \
+  --display-name="SMTP Relay - Postfix"
+```
+
+```
+[root@bastion 01-installation]# cat prune.yaml
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: ilba-smtp
+  annotations:
+    operator.tekton.dev/prune.skip: "true"
+
+[root@bastion 01-installation]# oc apply -f prune.yaml
 ```
 
 # Compilación directa con código embebido (Inline Task)
