@@ -1,22 +1,26 @@
 ## Índice
 
-* [¿Qué es Tekton?](#qué-es-tekton)
-* [Instalación de Tekton](#instalación-de-tekton)
-* [Compilación directa con código embebido (Inline Task)](#compilación-directa-con-código-embebido-inline-task)
-  * [Creación del proyecto](#creación-del-proyecto)
-  * [Creación de la Task](#creación-de-la-task)
-  * [Lanzar el TaskRun](#lanzar-el-taskrun)
-  * [Desplegar la aplicación](#desplegar-la-aplicación)
-  * [Cambio de versión de la APP](#cambio-de-versión-de-la-app)
-* [Pipeline CI completo con GitHub y PVC Workspace](#pipeline-ci-completo-con-github-y-pvc-workspace)
-  * [Repositorio GitHub](#repositorio-github)
-  * [Creamos el proyecto y configurar permisos](#creamos-el-proyecto-y-configurar-permisos)
-  * [Creamos la Task git-clone y la pipeline](#creamos-la-task-git-clone-y-la-pipeline)
-  * [Verificación del despliegue](#verificación-del-despliegue)
-* [Quién manda sobre quién (Pipeline vs PipelineRun)](#quién-manda-sobre-quién-pipeline-vs-pipelinerun)
-* [Imagen de Buildah](#imagen-de-buildah)
-* [Tekton Dashboard](#tekton-dashboard)
-
+- [¿Qué es Tekton?](#qué-es-tekton)
+- [Instalación de Tekton](#instalación-de-tekton)
+  - [Permisos](#permisos)
+  - [Config custom](#config-custom)
+  - [Publicar Tekton Dashboard](#publicar-tekton-dashboard)
+  - [Custom Resources (CR) de Tekton](#custom-resources-cr-de-tekton)
+- [Relay SMTP](#relay-smtp)
+  - [Preparación del entorno](#preparación-del-entorno)
+  - [Creación de los trabajos](#creación-de-los-trabajos)
+  - [Construir y publicar nuestra imagen (Buildah)](#construir-y-publicar-nuestra-imagen-buildah)
+  - [Verificaciones](#verificaciones)
+- [Compilación directa con código embebido (Inline Task)](#compilación-directa-con-código-embebido-inline-task)
+  - [Creación del proyecto](#creación-del-proyecto)
+  - [Creación de la Task](#creación-de-la-task)
+  - [Lanzar el TaskRun](#lanzar-el-taskrun)
+  - [Desplegar la aplicación](#desplegar-la-aplicación)
+  - [Cambio de versión de la APP](#cambio-de-versión-de-la-app)
+- [Pipeline CI completo con GitHub y PVC Workspace](#pipeline-ci-completo-con-github-y-pvc-workspace)
+  - [Repositorio GitHub](#repositorio-github)
+  - [Creamos el proyecto y configurar permisos](#creamos-el-proyecto-y-configurar-permisos)
+  - [Creamos la Task git-clone y la pipeline](#creamos-la-task-git-clone-y-la-pipeline)
 
 # ¿Qué es Tekton?
 
@@ -456,6 +460,8 @@ subjects:
 [root@bastion 31-ilba-smtp]# oc apply -f 50-buildah-scc.yaml
 ```
 
+Buildah es una herramienta que sirve para construir imágenes de contenedores sin necesidad de utilizar Docker.
+
 ```
 [root@bastion 31-ilba-smtp]# cat 51-task-buildah.yaml
 apiVersion: tekton.dev/v1
@@ -638,8 +644,11 @@ build-postfix-wn4dk-build-and-push   False       StepFailed   55s         18s
 [root@bastion 31-ilba-smtp]# oc -n ilba-smtp get pods -o wide
 NAME                                     READY   STATUS   RESTARTS   AGE   IP            NODE                NOMINATED NODE   READINESS GATES
 build-postfix-wn4dk-build-and-push-pod   0/1     Error    0          86s   10.130.4.22   worker03.ilba.cat   <none>           <none>
-```
 
+[root@bastion 31-ilba-smtp]# oc -n ilba-smtp get imagestream
+NAME      IMAGE REPOSITORY                                                     TAGS    UPDATED
+postfix   image-registry.openshift-image-registry.svc:5000/ilba-smtp/postfix   1.0.0   4 minutes ago
+```
 
 # Compilación directa con código embebido (Inline Task)
 
