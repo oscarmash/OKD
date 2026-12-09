@@ -313,6 +313,8 @@ validating-mutating-webhook-sbvpl                            True
 
 ## Preparación del entorno
 
+
+
 ```
 [root@bastion 31-ilba-smtp]# cat 01-NS.yaml
 apiVersion: v1
@@ -322,7 +324,6 @@ metadata:
   annotations:
     openshift.io/display-name: "SMTP Relay - Postfix"
     openshift.io/description: "Centralized Postfix SMTP relay for ILBA infrastructure using Gmail as smarthost"
-    operator.tekton.dev/prune.skip: "true"
 
 [root@bastion 31-ilba-smtp]# oc apply -f 01-NS.yaml
 ```
