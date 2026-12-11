@@ -313,7 +313,7 @@ validating-mutating-webhook-sbvpl                            True
 
 ## Preparación del entorno
 
-
+Creamos el NS
 
 ```
 [root@bastion 31-ilba-smtp]# cat 01-NS.yaml
@@ -650,6 +650,285 @@ build-postfix-wn4dk-build-and-push-pod   0/1     Error    0          86s   10.13
 NAME      IMAGE REPOSITORY                                                     TAGS    UPDATED
 postfix   image-registry.openshift-image-registry.svc:5000/ilba-smtp/postfix   1.0.0   4 minutes ago
 ```
+
+## Desplegar Postfix
+
+```
+[root@bastion 31-ilba-smtp]# vim 60-postfix-serviceaccount-scc.yaml
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: postfix
+  namespace: ilba-smtp
+automountServiceAccountToken: false
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: postfix-anyuid
+  namespace: ilba-smtp
+subjects:
+  - kind: ServiceAccount
+    name: postfix
+    namespace: ilba-smtp
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: system:openshift:scc:anyuid
+
+[root@bastion 31-ilba-smtp]# oc apply -f 60-postfix-serviceaccount-scc.yaml
+```
+
+```
+[root@bastion 31-ilba-smtp]# vim 61-postfix-configmap.yaml
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: postfix-config
+  namespace: ilba-smtp
+data:
+  main.cf: |
+    # ==================================================
+    # ILBA - SMTP Relay
+    # ==================================================
+
+    # Identity
+    myhostname = smtp.ilba.cat
+    mydomain = ilba.cat
+    myorigin = $mydomain
+
+    # Network
+    inet_interfaces = all
+    inet_protocols = ipv4
+    mydestination =
+    mynetworks = 0.0.0.0/0
+
+    # Relay restrictions
+    smtpd_relay_restrictions = permit_mynetworks, reject
+
+    # Gmail smarthost
+    relayhost = [smtp.gmail.com]:587
+
+    # SMTP authentication
+    smtp_sasl_auth_enable = yes
+    smtp_sasl_password_maps = hash:/etc/postfix/sasl_passwd
+    smtp_sasl_security_options = noanonymous
+
+    # TLS
+    smtp_tls_security_level = secure
+    smtp_tls_CAfile = /etc/ssl/certs/ca-certificates.crt
+    smtp_tls_loglevel = 1
+
+    # Queue
+    queue_directory = /var/spool/postfix
+    maximal_queue_lifetime = 1d
+    bounce_queue_lifetime = 1d
+
+    # Logging
+    maillog_file = /dev/stdout
+
+    # Miscellaneous
+    biff = no
+    append_dot_mydomain = no
+    recipient_delimiter = +
+    message_size_limit = 26214400
+
+[root@bastion 31-ilba-smtp]# oc apply -f 61-postfix-configmap.yaml
+```
+
+Crearemos el Secret directamente desde el bastion, evitando almacenar la contraseña en nuestros manifiestos locales.
+
+```
+read -rp "Usuario Gmail: " SMTP_USER
+read -rsp "Password de aplicación: " SMTP_PASSWORD
+echo
+
+printf '[smtp.gmail.com]:587 %s:%s\n' \
+  "${SMTP_USER}" "${SMTP_PASSWORD}" | \
+  oc -n ilba-smtp create secret generic postfix-sasl \
+    --from-file=sasl_passwd=/dev/stdin \
+    --dry-run=client -o yaml | oc apply -f -
+
+unset SMTP_USER SMTP_PASSWORD
+```
+
+```
+[root@bastion 31-ilba-smtp]# vim 62-postfix-pvc-deployment-svc.yaml
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: postfix-queue
+  namespace: ilba-smtp
+spec:
+  accessModes:
+    - ReadWriteOnce
+  storageClassName: rook-ceph-block
+  resources:
+    requests:
+      storage: 1Gi
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: postfix
+  namespace: ilba-smtp
+  labels:
+    app: postfix
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: postfix
+  template:
+    metadata:
+      labels:
+        app: postfix
+    spec:
+      serviceAccountName: postfix
+      automountServiceAccountToken: false
+      nodeSelector:
+        node-role.kubernetes.io/worker: ""
+      affinity:
+        nodeAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+            nodeSelectorTerms:
+              - matchExpressions:
+                  - key: node-role.kubernetes.io/infra
+                    operator: DoesNotExist
+                  - key: node-role.kubernetes.io/storage
+                    operator: DoesNotExist
+                  - key: node-role.kubernetes.io/master
+                    operator: DoesNotExist
+      terminationGracePeriodSeconds: 30
+      containers:
+        - name: postfix
+          image: image-registry.openshift-image-registry.svc:5000/ilba-smtp/postfix:1.0.0
+          imagePullPolicy: IfNotPresent
+          securityContext:
+            runAsUser: 0
+            privileged: false
+          command:
+            - /bin/sh
+            - -ec
+          args:
+            - |
+              echo "=== Preparing Postfix configuration ==="
+
+              cp /config/main.cf /etc/postfix/main.cf
+
+              echo "=== Preparing SMTP credentials ==="
+
+              umask 077
+              cp /secrets/sasl_passwd /etc/postfix/sasl_passwd
+              postmap /etc/postfix/sasl_passwd
+
+              chmod 0600 /etc/postfix/sasl_passwd
+              chmod 0600 /etc/postfix/sasl_passwd.db
+
+              echo "=== Configuring SMTP listener ==="
+
+              postconf -M# smtp/inet
+              postconf -M \
+                '2525/inet=2525 inet n - n - - smtpd'
+
+              echo "=== Disabling Postfix chroot ==="
+
+              postconf -F '*/*/chroot=n'
+
+              echo "=== Initializing mail queue ==="
+
+              postfix check
+
+              echo "=== Starting Postfix ==="
+
+              exec /usr/local/bin/entrypoint.sh
+
+          ports:
+            - name: smtp
+              containerPort: 2525
+              protocol: TCP
+          resources:
+            requests:
+              cpu: 50m
+              memory: 64Mi
+            limits:
+              cpu: 500m
+              memory: 256Mi
+          startupProbe:
+            tcpSocket:
+              port: smtp
+            periodSeconds: 5
+            failureThreshold: 30
+          readinessProbe:
+            tcpSocket:
+              port: smtp
+            periodSeconds: 10
+          livenessProbe:
+            tcpSocket:
+              port: smtp
+            periodSeconds: 30
+            failureThreshold: 3
+          volumeMounts:
+            - name: config
+              mountPath: /config
+              readOnly: true
+            - name: credentials
+              mountPath: /secrets
+              readOnly: true
+            - name: queue
+              mountPath: /var/spool/postfix
+      volumes:
+        - name: config
+          configMap:
+            name: postfix-config
+        - name: credentials
+          secret:
+            secretName: postfix-sasl
+            defaultMode: 0400
+        - name: queue
+          persistentVolumeClaim:
+            claimName: postfix-queue
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: postfix
+  namespace: ilba-smtp
+  labels:
+    app: postfix
+spec:
+  type: ClusterIP
+  selector:
+    app: postfix
+  ports:
+    - name: smtp
+      port: 25
+      targetPort: 2525
+      protocol: TCP
+
+[root@bastion 31-ilba-smtp]# oc apply -f 62-postfix-pvc-deployment-svc.yaml
+```
+
+## Test de envio de correo
+
+```
+oc -n ilba-smtp run smtp-test \
+  --image=image-registry.openshift-image-registry.svc:5000/ilba-smtp/postfix:1.0.0 \
+  --restart=Never \
+  --rm -it \
+  --command -- \
+  swaks \
+    --server postfix.ilba-smtp.svc.cluster.local \
+    --port 25 \
+    --from oscarmash@gmail.com \
+    --to oscarmash@gmail.com \
+    --header "Subject: ILBA - Prueba SMTP desde OKD" \
+    --body "Primer correo enviado desde el cluster de OKD."
+```
+
+![gmail.png](images/gmail.png)
 
 # Compilación directa con código embebido (Inline Task)
 

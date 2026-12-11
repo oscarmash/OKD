@@ -45,7 +45,9 @@
 * Instalar Apps
   * [LibreNMS](./OKD/APPS/LibreNMS/README.md)
     * [Oxidized](./OKD/APPS/Oxidized/README.md)
+  * [Vikunja](./OKD/APPS/vikunja/README.md)
   * [MinIO](./OKD/APPS/MinIO/README.md)
+  * [Vault](./OKD/APPS/Vault/README.md)
 * [KubeVirt](./OKD/KubeVirt/README.md)
 * [User Workload Monitoring (UWM)](./OKD/UWM/README.md)
 
