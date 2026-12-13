@@ -11,6 +11,9 @@
   - [Creación de los trabajos](#creación-de-los-trabajos)
   - [Construir y publicar nuestra imagen (Buildah)](#construir-y-publicar-nuestra-imagen-buildah)
   - [Verificaciones](#verificaciones)
+  - [Desplegar Postfix](#desplegar-postfix)
+  - [Test de envio de correo](#test-de-envio-de-correo)
+  - [Actulizar contenedor](#actulizar-contenedor)
 - [Compilación directa con código embebido (Inline Task)](#compilación-directa-con-código-embebido-inline-task)
   - [Creación del proyecto](#creación-del-proyecto)
   - [Creación de la Task](#creación-de-la-task)
@@ -929,6 +932,61 @@ oc -n ilba-smtp run smtp-test \
 ```
 
 ![gmail.png](images/gmail.png)
+
+## Actulizar contenedor
+
+```
+[root@bastion ~]# cd manifests/31-ilba-smtp/
+[root@bastion 31-ilba-smtp]# vim 53-pipelinerun.yaml
+      value: image-registry.openshift-image-registry.svc:5000/ilba-smtp/postfix:1.0.1
+```
+
+Construiremos la imagen y la subiremos al nuestro registry:
+
+```
+[root@bastion 31-ilba-smtp]# oc create -f 53-pipelinerun.yaml
+```
+
+https://tekton.172.26.0.12.nip.io/#/pipelineruns
+
+
+![Relay-SMTP-pipeline.png](images/Relay-SMTP-pipeline.png)
+
+```
+[root@bastion 31-ilba-smtp]# oc -n ilba-smtp get pipelinerun
+NAME                  SUCCEEDED   REASON      STARTTIME   COMPLETIONTIME
+build-postfix-65c78   True        Succeeded   114s        30s
+```
+
+Ahora lo desplegamos en nuestro cluster
+
+```
+[root@bastion 31-ilba-smtp]# vim 62-postfix-pvc-deployment-svc.yaml
+          image: image-registry.openshift-image-registry.svc:5000/ilba-smtp/postfix:1.0.1
+
+[root@bastion 31-ilba-smtp]# oc apply -f 62-postfix-pvc-deployment-svc.yaml
+
+[root@bastion 31-ilba-smtp]# oc -n ilba-smtp describe pod | grep "Image:"
+```
+
+Test de envio
+
+```
+oc -n ilba-smtp run smtp-test \
+  --image=image-registry.openshift-image-registry.svc:5000/ilba-smtp/postfix:1.0.1 \
+  --restart=Never \
+  --rm -it \
+  --command -- \
+  swaks \
+    --server postfix.ilba-smtp.svc.cluster.local \
+    --port 25 \
+    --from oscarmash@gmail.com \
+    --to oscarmash@gmail.com \
+    --header "Subject: ILBA - SMTP Relay - Validacion v1.0.1" \
+    --body "Prueba de funcionamiento del relay SMTP de ILBA tras la actualizacion de los paquetes y parches de seguridad de Debian 13 y la reconstruccion de la imagen mediante Tekton y Buildah."
+```
+
+![Relay-SMTP-test.png](images/Relay-SMTP-test.png)
 
 # Compilación directa con código embebido (Inline Task)
 
