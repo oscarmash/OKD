@@ -12,6 +12,58 @@
 
 Por defecto, OpenShift sólo vigila la infraestructura interna y User Workload Monitoring (UWM) es el mecanismo de OpenShift/OKD que desacopla la monitorización de la plataforma (nodos, API Server, etcd) de las aplicaciones y servicios desarrollados por los usuarios.
 
+Sin activae el sistema de UWM, podemos consultar las métricas de infraestructura correspondientes a los proyectos y podremos ver las siguientes gráficas:
+
+- Consumo de CPU.
+- Consumo de memoria RAM.
+- Ancho de banda de red.
+- Paquetes de red transmitidos y recibidos.
+- Paquetes de red descartados.
+- Consumo de recursos por Pod y namespace.
+- Comparación del consumo de recursos con los requests y limits configurados.
+- Histórico de las métricas disponibles.
+
+Sin embargo, estas métricas no necesariamente nos permiten conocer si una aplicación está funcionando correctamente desde un punto de vista funcional.
+
+Que ganamos con UWM ? Recolectar métricas que exponen las propias aplicaciones mediante endpoints compatibles con Prometheus, siempre que las aplicaciones o sus exporters expongan dichas métricas. También cada proyecto pudrá configurar sus propios destinatarios y rutas de notificación del AlertManager. En pocas palabras, podemos indicar que activando el UWM de damos más autonomía a los usuarios del cluster. Cabe destacar que el ambito de actuación de los usuarios con UWM, está limitado a sus proyectos.
+
+Dejo una comparativa entre un sistema con UWM y sin UWM:
+
+| Funcionalidad | Sin UWM | Con UWM |
+|---|:---:|:---:|
+| Consumo de CPU | ✅ | ✅ |
+| Consumo de memoria RAM | ✅ | ✅ |
+| Tráfico de red | ✅ | ✅ |
+| Métricas de infraestructura | ✅ | ✅ |
+| Dashboards estándar | ✅ | ✅ |
+| Alertas estándar de plataforma | ✅ | ✅ |
+| Recolección de métricas de aplicaciones | ❌ | ✅ |
+| ServiceMonitor y PodMonitor en proyectos de usuario | ❌ | ✅ |
+| Alertas personalizadas por proyecto | ❌ | ✅ |
+| Recording Rules personalizadas | ❌ | ✅ |
+| Notificaciones propias por proyecto | ❌ | ✅ |
+| Delegación de la configuración de monitorización | ❌ | ✅ |
+| Integración de exporters de aplicaciones | ❌ | ✅ |
+| Cálculo de SLI/SLO de aplicaciones | ❌ | ✅ |
+| Almacenamiento de métricas propias | ❌ | ✅ |
+
+Algunos ejemplos de métricas que podríamos recolectar usando UWM:
+* PostgreSQL
+* Redis
+* RabbitMQ
+* Aplicaciones Java
+* Aplicaciones propias
+* Velero
+* etc....
+
+Mediante el recurso PrometheusRule, los usuarios finales podran configurar sus propias reglas de alertas de sus proyectos:
+- Una aplicación devuelve demasiados errores HTTP 500.
+- Una base de datos supera el 90 % de sus conexiones disponibles.
+- Una cola de RabbitMQ acumula demasiados mensajes.
+- Un endpoint deja de exponer métricas.
+- etc...
+
+
 Cuando activas UWM, el Cluster Monitoring Operator (CMO) despliega automáticamente una infraestructura paralela dedicada:
 * Namespace dedicado: Crea el namespace openshift-user-workload-monitoring.
 * Componentes desplegados:
