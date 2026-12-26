@@ -11,3 +11,7 @@
 ```
 [root@bastion ~]# oc -n rook-ceph get cephcluster
 ```
+
+```
+[root@bastion ~]# oc -n ilba-argocd get applications
+```
